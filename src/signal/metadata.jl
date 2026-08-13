@@ -1,5 +1,7 @@
 
 export SignalMeta
+export AxisOrigin
+export DroppedFrames
 export CharacteristicImpedance
 export UnitReference
 
@@ -9,6 +11,8 @@ export UnitReference
 # Additionally, they MAY want to implement:
 #   - summarize_signal_meta(io::IO, ::Symbol, x::T)::Nothing
 #         * display the metadata nicely
+# TODO define a way for metadata to control merging of multiple segments?
+# TODO define a way for metadata to control what is preseved on `similar`
 abstract type SignalMeta end
 
 function signal_meta_key end
@@ -47,13 +51,32 @@ function SignalMeta(key::Symbol, values...)
   SignalMeta(T, values...)
 end
 
+# When a stream's axis values are very far from the origin of the dimension,
+# and floating point types are used to represent the values, then precision can be lost.
+# This metadata field supplies an alternate value for the origin of the main axis.
+# TODO: consider supporting other axes too?
+struct AxisOrigin <: SignalMeta
+  origin :: Union{Quantity, Tuple{Vararg{Quantity}}}
+end
+signal_meta_key(::Type{AxisOrigin}) = :axis_origin
+function summarize_signal_meta(io::IO, ::Symbol, x::AxisOrigin)
+  println(io, get(io, :line_prefix, ""), "Axis origin: ", x.origin)
+end
+
 struct CharacteristicImpedance <: SignalMeta
   z0::Impedance
 end
-
 signal_meta_key(::Type{CharacteristicImpedance}) = :z0
 function summarize_signal_meta(io::IO, ::Symbol, m::CharacteristicImpedance)
   println(io, get(io, :line_prefix, ""), "Characteristic Impedance: ", m.z0)
+end
+
+struct DroppedFrames <: SignalMeta
+    dropped::Int
+end
+SignalStreams.signal_meta_key(::Type{DroppedFrames}) = :dropped_frames
+function SignalStreams.summarize_signal_meta(io::IO, ::Symbol, x::DroppedFrames)
+    println(io, get(io, :line_prefix, ""), "Dropped frames: ", x.dropped)
 end
 
 struct UnitReference <: SignalMeta
@@ -102,6 +125,6 @@ function signal_meta_register(T::Type{<:SignalMeta})
   SIGNAL_META_TYPES[signal_meta_key(T)] = T
 end
 
-for T in [CharacteristicImpedance, UnitReference, FullScaleReference]
+for T in [AxisOrigin, CharacteristicImpedance, DroppedFrames, UnitReference, FullScaleReference]
   signal_meta_register(T)
 end

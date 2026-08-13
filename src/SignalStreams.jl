@@ -25,13 +25,6 @@ include("axis_array/broadcasting.jl");
 include("util/gray_code.jl");
 include("util/units.jl");
 
-include("stream.jl");
-include("stream/async.jl");
-include("stream/sync.jl");
-include("stream/convert.jl");
-include("stream/map.jl");
-include("stream/realign.jl");
-
 include("signal/metadata.jl");
 
 include("signal_array.jl");
@@ -40,6 +33,13 @@ include("signal_array/map.jl");
 include("signal_array/file_io.jl");
 include("signal_array/plot.jl");
 include("signal_array/views.jl");
+
+include("stream.jl");
+include("stream/async.jl");
+include("stream/sync.jl");
+include("stream/convert.jl");
+include("stream/map.jl");
+include("stream/realign.jl");
 
 include("signal_stream.jl");
 include("signal_stream/convert.jl");

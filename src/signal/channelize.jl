@@ -2,13 +2,35 @@
 # TODO: Multirate library could use a lot of improvement, modernization, etc...
 # TODO: also, we're using a random fork of it that added some stuff. Maybe we should either revert to upstream or work to get stuff upstreamed from that fork
 
+DSP.filt(state::Multirate.Channelizer, x::CharacteristicImpedance) = x
+DSP.filt(state::Multirate.Channelizer, x::DroppedFrames) = x
+
+function _filter_metadata(state::Multirate.Channelizer, meta::Dict{Symbol, SignalMeta})
+  metadata = Dict{Symbol, SignalMeta}()
+  for (k, v) in pairs(meta)
+    if applicable(DSP.filt, state, v)
+      metadata[k] = DSP.filt(state, v)
+    end
+  end
+  metadata
+end
+
 function DSP.filt(state::Multirate.Channelizer, input::Stream{Tx, 1}) where {Tx}
   # TODO: use a sync stream and explicitly manage history
   AsyncStream{Tx, 2}() do out_ch
     min_chunk = length(state.history)
-    input = realign_chunks(input, min_chunk; last = :keep)
+    input = realign_chunks(input, min_chunk; last = :zero_pad)
     
     for chunk in chunks(input)
+      if chunk isa SignalArray
+        # TODO
+      elseif chunk isa MetaArray
+        chunk_metadata = _filter_metadata(state, getmeta(chunk))
+        chunk_data = DSP.filt(state, parent(chunk))
+        put!(out_ch, MetaArray(chunk_metadata, chunk_data))
+        continue
+      end
+
       if length(chunk) >= min_chunk
         out = DSP.filt(state, chunk)
       else
@@ -24,17 +46,12 @@ function DSP.filt(state::Multirate.Channelizer, input::Stream{Tx, 1}) where {Tx}
   end
 end
 
-DSP.filt(state::Multirate.Channelizer, x::CharacteristicImpedance) = x
 
 function DSP.filt(state::Multirate.Channelizer, input::SignalStream{Tx, 1}) where {Tx}
   stream = filt(state, input.stream)
+  metadata = _filter_metadata(state, input.metadata)
 
-  metadata = Dict{Symbol, SignalMeta}()
-  for (k, v) in pairs(input.metadata)
-    metadata[k] = DSP.filt(state, v)
-  end
-
-  fs = invert_time_unit(inv(input.stream_axis_step))
+  fs = si_scale(invert_time_unit(inv(input.stream_axis_step)))
 
   # TODO: adjust stream_axis_start based on group delay of filter?
   SignalStream{Tx, 2}(;
@@ -43,7 +60,7 @@ function DSP.filt(state::Multirate.Channelizer, input::SignalStream{Tx, 1}) wher
     stream_axis_name=input.stream_axis_name,
     stream_axis_start=input.stream_axis_start,
     stream_axis_step=input.stream_axis_step * state.Nchannels,
-    other_axes=[Axis{:freq}(fftfreq(state.Nchannels, fs))],
+    other_axes=Union{AbstractVector, Axis}[Axis{:freq}(fftfreq(state.Nchannels, fs))],
     stream_axis_offset=Ref(input.stream_axis_offset[])
   )
 end

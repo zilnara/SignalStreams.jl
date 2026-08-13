@@ -61,6 +61,12 @@ function peek_chunk(s::AsyncStream)
   isempty(cs) ? missing : cs[1]
 end
 
+extend_axes(ax, n::Int) = similar(ax, n)
+extend_axes(ax::Axis, n::Int) = Axis{AxisArrays.axisname(ax)}(extend_axes(ax.val, n))
+extend_axes(ax::UnitRange, n::Int) = ax.start:ax.stop+n-1
+extend_axes(ax::StepRange, n::Int) = ax.start:ax.step:ax.stop+(n-1)*ax.step
+extend_axes(ax::StepRangeLen, n::Int) = StepRangeLen(ax.ref, ax.step, n, ax.offset)
+
 function try_take_frames!(
     s::AsyncStream{T,N},
     frames::Int;
@@ -89,9 +95,17 @@ function try_take_frames!(
     total_len = frames
   elseif flatten
     pushfirst!(s.lookahead, x)
-    out_size = collect(size(x))
-    out_size[N] = frames
-    return try_take_frames!(s, similar(x, Tuple(out_size)); overlap, incomplete, return_length)
+
+    if x isa SignalArray
+      out_axes = collect(Union{Axis, AbstractVector}, getaxis(x))
+      out_axes[N] = extend_axes(out_axes[N], frames)
+      x = similar(x, Tuple(out_axes))
+    else
+      out_size = collect(size(x))
+      out_size[N] = frames
+      x = similar(x, Tuple(out_size))
+    end
+    return try_take_frames!(s, x; overlap, incomplete, return_length)
   else
     xs = AbstractArray{T,N}[x]
     remaining = frames - m
@@ -152,9 +166,10 @@ function try_take_frames!(
   end
 end
 
+# TODO figure out a way to flatten metadata that makes sense?
 function try_take_frames!(
     s::AsyncStream{T,N},
-    xs::Array{T, N},
+    xs::AbstractArray{T,N},
     offset::Int=0,
     count::Int=size(xs,N)-offset;
 
@@ -165,8 +180,48 @@ function try_take_frames!(
   orig_offset = offset
   overlap_start = 1 + offset + count - overlap
 
+  xs_axes = getaxis(xs)
+  non_stream_axes = xs_axes[1:end-1]
+  stream_axis = xs_axes[end]
+
   while count > 0
     x = try_take_chunk!(s)
+    if offset > 0 && x isa SignalArray && xs isa SignalArray 
+      # check for compatible axes
+      axis_match = true
+
+      x_axes = getaxis(x)
+      x_stream_axis = x_axes[end]
+
+      if x_axes[1:end-1] != non_stream_axes || step(x_stream_axis) != step(stream_axis)
+        @info "axis mismatch" step(x_stream_axis) step(stream_axis) x_axes[1:end-1] non_stream_axes
+        axis_match = false
+      else
+        x_start = x_stream_axis[1]
+        expect_start = stream_axis[1+offset]
+
+        if x_start != expect_start
+          if ustrip(typeof(expect_start)) <: AbstractFloat
+            start_err = abs(ustrip((x_start - expect_start) / step(stream_axis)))
+            # fairly generous limit
+            # TODO consider whether this is good enough.
+            axis_match = (start_err <= 1e-3)
+            if !axis_match
+              @info "start time mismatch (float case)" x_start expect_start start_err
+            end
+          else
+            @info "start time mismatch (not-float case)" x_start expect_start
+            axis_match = false
+          end
+        end
+      end
+
+      if !axis_match
+        pushfirst!(s.lookahead, x)
+        x = missing
+      end
+    end
+
     if ismissing(x)
       if offset == 0
         xs = missing

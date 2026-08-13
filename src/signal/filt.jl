@@ -9,13 +9,13 @@ function DSP.filt(f::DSP.PolynomialRatio{:z}, x::SignalArray)
   SignalArray(y, ax, m)
 end
 
-function Multirate.filt(state::Multirate.Channelizer, x::AbstractVector{<:Quantity})
+function DSP.filt(state::Multirate.Channelizer, x::AbstractVector{<:Quantity})
   x, u = ustrip(x), unit(eltype(x))
-  Multirate.filt(state, x) * u
+  DSP.filt(state, x) * u
 end
 
-function Multirate.filt(state::Multirate.Channelizer, x::SignalVector)
-  y = Multirate.filt(state, parent(x))
+function DSP.filt(state::Multirate.Channelizer, x::SignalVector)
+  y = DSP.filt(state, parent(x))
 
   N = state.Nchannels
   ax1_orig, = axisvalues(x)

@@ -23,13 +23,13 @@ function _generate(
   end
   chunk = s.generate(frames, step)
   if ismissing(chunk)
-    return return_length ? (chunk, m) : chunk
+    return return_length ? (chunk, 0) : chunk
   end
 
   m = size(chunk, N)
   if m == 0
     chunk = missing
-    return return_length ? (chunk, m) : chunk
+    return return_length ? (chunk, 0) : chunk
   elseif m == frames
     if incomplete == :put_back
       s.generate(0, step_orig)

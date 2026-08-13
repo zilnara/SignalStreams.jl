@@ -20,7 +20,7 @@ function analyze_spectrum(
     points::Int=1024;
     # TODO: separately configurable output frame rate
 
-    rbw::Union{Real,Frequency}=invert_time_unit(inv(x.stream_axis_step)),
+    rbw::Union{Real,Frequency}=invert_time_unit(inv(x.stream_axis_step)) / points,
     vbw::Union{Real,Frequency}=rbw / 3
 ) where {T <: Complex}
   energy_detections = _analyze_spectrum_rbw(x, points; rbw)
@@ -52,6 +52,7 @@ function _analyze_spectrum_rbw(
   @assert x.stream_axis_step isa Time
   # TODO  support real-valued inputs and produce only the positive half of the spectrum
   # TODO: more control over choice of filter design method
+  # TODO: handle gaps in input stream
 
   # Convert RBW to a normalized frequency for filter design
   if rbw isa Frequency

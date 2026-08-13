@@ -71,6 +71,10 @@ unwrap_axis_array(x::SignalArray) = parent(unwrap_meta_array(x))
 Base.parent(x::SignalArray) = parent(unwrap_axis_array(x))
 
 Base.similar(x::SignalArray) = SignalArray(similar(unwrap_meta_array(x)))
+Base.similar(x::SignalArray, axs::Union{AbstractVector, Axis}...) = similar(x, axs)
+function Base.similar(x::SignalArray, axs::Tuple{Vararg{Union{AbstractVector,Axis}}})
+  SignalArray(similar(parent(x), Tuple(map(length, axs)...)), axs, getmeta(x))
+end
 
 # Base.eltype(x::SignalArray{T}) where {T} = T
 # Base.ndims(x::SignalArray{T, N}) where {T, N} = N
