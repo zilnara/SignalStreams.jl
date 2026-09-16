@@ -31,3 +31,5 @@ function Base.convert(T::Type{SignalStream}, x::AbstractArray, axes...; metadata
   convert(T, SignalArray(x, axes...; metadata...))
 end
 
+SignalStream(x::SignalArray) = convert(SignalStream, x)
+

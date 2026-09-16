@@ -1,5 +1,6 @@
 # Types related to signal metadata, and functions for manipulating signal metadata
 export SignalArray, Axis
+export SignalVector, SignalMatrix
 
 const RawSignalArray{T, N, A, Ax} = MetaArray{AxisArray{T, N, A, Ax}, Dict{Symbol, SignalMeta}, T, N}
 struct SignalArray{T, N, A, Ax} <: AbstractArray{T, N}

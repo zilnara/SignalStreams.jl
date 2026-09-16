@@ -62,7 +62,7 @@ function peek_chunk(s::AsyncStream)
 end
 
 extend_axes(ax, n::Int) = similar(ax, n)
-extend_axes(ax::Axis, n::Int) = Axis{AxisArrays.axisname(ax)}(extend_axes(ax.val, n))
+extend_axes(ax::Axis{name}, n::Int) where name = Axis{name}(extend_axes(ax.val, n))
 extend_axes(ax::UnitRange, n::Int) = ax.start:ax.stop+n-1
 extend_axes(ax::StepRange, n::Int) = ax.start:ax.step:ax.stop+(n-1)*ax.step
 extend_axes(ax::StepRangeLen, n::Int) = StepRangeLen(ax.ref, ax.step, n, ax.offset)

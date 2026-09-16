@@ -27,9 +27,9 @@ FILE_TYPE_BY_EXTENSION :: Dict{String, Type} = Dict(
   ".cf32"   => Complex{Float32},
   ".cf64"   => Complex{Float64},
 )
-function file_type_auto(file_path::AbstractString)
+function file_type_auto(file_path::AbstractString, or_default::Type = ComplexF32)
   _, ext = splitext(file_path)
-  get(FILE_TYPE_BY_EXTENSION, ext, ComplexF32)
+  get(FILE_TYPE_BY_EXTENSION, ext, or_default)
 end
 
 export read_signal_file, write_signal_file

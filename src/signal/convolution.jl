@@ -1,5 +1,5 @@
 
-DEFAULT_FFT_MAX::Int = 8192
+DEFAULT_FFT_MAX::Int = 65536
 
 # TODO: work out details to make this work as `conv` as well
 # TODO: option to limit output to only "interior" bins
@@ -7,7 +7,8 @@ function DSP.xcorr(
   u::Stream{Tu, 1},
   v::AbstractArray{Tv,Dv};
   
-  nfft::Int=min(DEFAULT_FFT_MAX, DSP.nextfastfft(2length(v)))
+  nfft::Int=min(DEFAULT_FFT_MAX, DSP.nextfastfft(2size(v, Dv))),
+  normalize::Union{Function, Nothing}=nothing
 ) where {Tu, Tv, Dv}
 
   @assert iseven(nfft) # TODO: there's a little more bookkeeping to handle odd nfft
@@ -27,26 +28,29 @@ function DSP.xcorr(
   # TODO: should be able to go a bit higher, not sure if it's always a good idea though
   segment_length = div(nfft, 2, RoundUp)
 
-  N_v, M_v... = size(v)
+  M_v = collect(size(v))
+  N_v = pop!(M_v)
+
   M_v_all = map(x -> (:), M_v)
+  M_v_all_1 = map(x -> 1, M_v)
   v_segments = div(N_v, segment_length, RoundUp)
-  v_segment_fft = zeros(Tx_strip, nfft, M_v..., v_segments)
+  v_segment_fft = zeros(Tx_strip, M_v..., nfft, v_segments)
   for i in 0:v_segments-1
     offset = i * segment_length
 
     # TODO: optimized pad-then-fft
     if offset + segment_length <= N_v
-      chunk = v[offset .+ (1:segment_length), M_v_all...]
+      chunk = v[M_v_all..., offset .+ (1:segment_length)]
       chunk_length = segment_length
     else
-      chunk = v[offset+1 : end, M_v_all...]
-      chunk_length = size(chunk, 1)
+      chunk = v[M_v_all..., offset+1 : end]
+      chunk_length = size(chunk, Dv)
     end
 
-    v_segment_fft[1:chunk_length, M_v_all..., i+1] = chunk
+    v_segment_fft[M_v_all..., 1:chunk_length, i+1] = chunk
   end
 
-  fft!(v_segment_fft, 1)
+  fft!(v_segment_fft, Dv)
   conj!(v_segment_fft)
 
   AsyncStream{Tx, Dv}() do ch
@@ -67,14 +71,14 @@ function DSP.xcorr(
 
       u_segment_fft = fft(u_segment)
 
-      ifft_segments = u_segment_fft .* v_segment_fft
+      ifft_segments = reshape(u_segment_fft, M_v_all_1..., nfft, 1) .* v_segment_fft
       # TODO: optimized ifft-then-discard; or even optimize out the entire final r2 of the correlation
-      ifft!(ifft_segments, 1)
+      ifft!(ifft_segments, Dv)
 
       for j in 0:v_segments-1
         k = mod(v_segments-1 + i - j, v_segments)
 
-        ifft_segment = ifft_segments[1:segment_length, M_v_all..., j+1]
+        ifft_segment = ifft_segments[M_v_all..., 1:segment_length, j+1]
 
         if ismissing(conv_segments[k+1])
           conv_segments[k+1] = ifft_segment
@@ -87,9 +91,19 @@ function DSP.xcorr(
       if i+1 >= v_segments
         out_chunk = conv_segments[j+1]
         if N_u < segment_length
-          out_chunk = @view out_chunk[1:N_u, M_v_all...]
+          out_chunk = @view out_chunk[M_v_all..., 1:N_u]
         end
-        put!(ch, out_chunk * conv_unit)
+
+        out_chunk = out_chunk * conv_unit
+
+        if !isnothing(normalize)
+          if N_u < segment_length
+            u_segment = selectdim(u_segment, 1, 1:N_u)
+          end
+          out_chunk = normalize(u_segment, out_chunk)
+        end
+
+        put!(ch, out_chunk)
       end
       conv_segments[j+1] = missing
 
@@ -98,7 +112,7 @@ function DSP.xcorr(
   end
 end
 
-const XCorrPreservedMetadata = Union{CharacteristicImpedance}
+const XCorrPreservedMetadata = Union{CharacteristicImpedance, AxisOrigin}
 
 xcorr_metadata(u::SignalStream, v::AbstractArray, m::XCorrPreservedMetadata; kwargs...) = m
 
@@ -125,7 +139,7 @@ function DSP.xcorr(u::SignalStream{Tu, 1}, v::AbstractArray{Tv, Dv}; kwargs...) 
   stream_axis_name = u.stream_axis_name
   stream_axis_start = u.stream_axis_start
   stream_axis_step = u.stream_axis_step
-  other_axes = Union{AbstractVector,Axis}[getaxis(v)...]
+  other_axes = Union{AbstractVector,Axis}[getaxis(v)[1:end-1]...]
 
   stream_axis_offset = Ref{Int}(u.stream_axis_offset[])
   stream_axis_offset[] += 1 - length(v)

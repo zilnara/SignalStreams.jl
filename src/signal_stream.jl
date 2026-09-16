@@ -34,6 +34,9 @@ struct SignalStream{T,N}
   end
 end
 
+Base.eltype(::SignalStream{T}) where T = T
+Base.ndims(::SignalStream{T,N}) where {T,N} = N
+
 function SignalStream{T,N}(func::Function, args...; channel=Dict(), kwargs...) where {T,N}
   if isempty(args) && isempty(channel) && hasmethod(func, Tuple{Int,Int})
     stream = SyncStream{T,N}(func)
